@@ -6,11 +6,6 @@
 
 #define MOUSE_DELTA_UNIT 120.f
 
-// UNDER THE DEVELOPING
-// I'LL DO THIS LATER/
-// NOT ACTUAL :D:D:D:D:D:D:D
-// - ImHartash :D
-
 bool CInputSystem::Initialize(HWND hWnd) {
 	m_hWnd = hWnd;
 

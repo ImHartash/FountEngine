@@ -1,6 +1,4 @@
 #include "CPostProcessSystem.hpp"
-#include "systems/CSystemManager.hpp"
-#include "systems/logsystem/CLogSystem.hpp"
 #include "game/effects/simpleeffect/CSimpleEffect.hpp"
 
 bool CPostProcessSystem::Initialize(int nWidth, int nHeight, ID3D11Device* pDevice) {
@@ -12,17 +10,18 @@ bool CPostProcessSystem::Initialize(int nWidth, int nHeight, ID3D11Device* pDevi
 	// Initializing system effects (tone mapping)
 	bResult &= m_ToneMappingEffect.InitializeEffect(
 		L"game/shaders/postprocess/tonemapping_c.cso", pDevice, nWidth, nHeight);
+	m_mapEffectsRegistry["FXToneMapping"] = (IPostEffect*)&m_ToneMappingEffect;
 
 	// Initializing custom effects
 	// Example: this->InitializeHDREffect<CBloomEffect>(L"game/shaders/postprocess/bloom_c.cso", pDevice);
 	// IMPORTANT: Initialize the effects in the order in which they should process the texture.
 
-	// Initializing LDR
-	//bResult &= this->InitializeLDREffect<CSimpleEffect>(
-	//	L"game/shaders/postprocess/pixeling_c.cso", pDevice);
+	// LDR Line
+	bResult &= this->InitializeLDREffect<CSimpleEffect>(
+		L"game/shaders/postprocess/color_grading_c.cso", "FXColorGrading", pDevice);
 
 	bResult &= this->InitializeLDREffect<CSimpleEffect>(
-		L"game/shaders/postprocess/chromatic_aberration_c.cso", pDevice);
+		L"game/shaders/postprocess/vignette_c.cso", "FXVignette", pDevice);
 
 	// Initializing Render Targets
 	m_HDRTexture1.Initialize(pDevice, nWidth, nHeight, DXGI_FORMAT_R16G16B16A16_FLOAT, RT_CREATE_FLAG_SRV | RT_CREATE_FLAG_UAV);
@@ -41,26 +40,33 @@ CDXRenderTarget* CPostProcessSystem::Process(CDXRenderTarget* pOffscreenTexture,
 		return nullptr;
 	}
 
+	int nEffectsApplied = 0;
+
 	// Applying HDR post-processing
 	for (uint8_t nEffectIndex = 0; nEffectIndex < static_cast<uint8_t>(m_vecHDREffects.size()); nEffectIndex++) {
 		IPostEffect* pEffect = m_vecHDREffects[nEffectIndex].get();
-		if (nEffectIndex == 0) pEffect->ApplyEffect(pOffscreenTexture, &m_HDRTexture2, pDeviceContext);
-		else if (nEffectIndex % 2 == 0) pEffect->ApplyEffect(&m_HDRTexture1, &m_HDRTexture2, pDeviceContext);
+		if (!pEffect->IsEnabled()) continue;
+		if (nEffectsApplied == 0) pEffect->ApplyEffect(pOffscreenTexture, &m_HDRTexture2, pDeviceContext);
+		else if (nEffectsApplied % 2 == 0) pEffect->ApplyEffect(&m_HDRTexture1, &m_HDRTexture2, pDeviceContext);
 		else pEffect->ApplyEffect(&m_HDRTexture2, &m_HDRTexture1, pDeviceContext);
+		nEffectsApplied += 1;
 	}
 
-	if (m_vecHDREffects.empty()) m_ToneMappingEffect.ApplyEffect(pOffscreenTexture, &m_LDRTexture1, pDeviceContext);
-	else if (m_vecHDREffects.size() % 2 == 0) m_ToneMappingEffect.ApplyEffect(&m_HDRTexture1, &m_LDRTexture1, pDeviceContext);
+	if (nEffectsApplied == 0) m_ToneMappingEffect.ApplyEffect(pOffscreenTexture, &m_LDRTexture1, pDeviceContext);
+	else if (nEffectsApplied % 2 == 0) m_ToneMappingEffect.ApplyEffect(&m_HDRTexture1, &m_LDRTexture1, pDeviceContext);
 	else m_ToneMappingEffect.ApplyEffect(&m_HDRTexture2, &m_LDRTexture1, pDeviceContext);
+	nEffectsApplied = 0;
 
 	// Applying LDR post-processing
 	for (uint8_t nEffectIndex = 0; nEffectIndex < static_cast<uint8_t>(m_vecLDREffects.size()); nEffectIndex++) {
 		IPostEffect* pEffect = m_vecLDREffects[nEffectIndex].get();
-		if (nEffectIndex % 2 == 0) pEffect->ApplyEffect(&m_LDRTexture1, &m_LDRTexture2, pDeviceContext);
+		if (!pEffect->IsEnabled()) continue;
+		if (nEffectsApplied % 2 == 0) pEffect->ApplyEffect(&m_LDRTexture1, &m_LDRTexture2, pDeviceContext);
 		else pEffect->ApplyEffect(&m_LDRTexture2, &m_LDRTexture1, pDeviceContext);
+		nEffectsApplied += 1;
 	}
 
-	return (m_vecLDREffects.size() % 2 == 0) ? &m_LDRTexture1 : &m_LDRTexture2;
+	return (nEffectsApplied % 2 == 0) ? &m_LDRTexture1 : &m_LDRTexture2;
 }
 
 void CPostProcessSystem::OnResize(int nWidth, int nHeight, ID3D11Device* pDevice) {
@@ -81,4 +87,9 @@ void CPostProcessSystem::OnResize(int nWidth, int nHeight, ID3D11Device* pDevice
 	for (uint8_t nEffectIndex = 0; nEffectIndex < static_cast<uint8_t>(m_vecLDREffects.size()); nEffectIndex++) {
 		m_vecLDREffects[nEffectIndex]->OnResize(nWidth, nHeight);
 	}
+}
+
+IPostEffect* CPostProcessSystem::GetEffectByName(const std::string& strShaderName) const {
+	auto iterator = m_mapEffectsRegistry.find(strShaderName);
+	return (iterator == m_mapEffectsRegistry.end()) ? nullptr : iterator->second;
 }

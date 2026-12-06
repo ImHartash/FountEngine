@@ -2,8 +2,10 @@
 #include "systems/CSystemManager.hpp"
 #include "systems/inputsystem/CInputSystem.hpp"
 #include "systems/logsystem/CLogSystem.hpp"
+#include "systems/postprocesssystem/CPostProcessSystem.hpp"
 #include "math/mathutils/CMathUtils.hpp"
 #include "math/defines.hpp"
+#include "game/effects/IPostEffect.hpp"
 
 CCameraObject::CCameraObject()
 	: m_vecPosition(0, 0, 0), m_vecRotation(0, 0, 0),
@@ -57,6 +59,7 @@ void CCameraObject::Update(float flDeltaTime) {
 	}
 
 	// Keybinds
+	static IPostEffect* pSimpleTestEffect = g_pPostProcessSystem->GetEffectByName("FXVignette");
 	if (g_pInputSystem->IsKeyPressed('L')) {
 		if (g_pInputSystem->IsCursorLocked()) g_pInputSystem->UnlockCursor();
 		else g_pInputSystem->LockCursor();
@@ -69,6 +72,11 @@ void CCameraObject::Update(float flDeltaTime) {
 	if (g_pInputSystem->GetMouseWheelDelta() != 0.f) {
 		m_flCameraSpeed = CMathUtils::Clamp(m_flCameraSpeed + g_pInputSystem->GetMouseWheelDelta(), 0.f, 100.f);
 		LOG_DEBUG("Set new camera speed - %.1f", m_flCameraSpeed);
+	}
+
+	if (g_pInputSystem->IsKeyPressed('E')) {
+		pSimpleTestEffect->SetEnabled(!pSimpleTestEffect->IsEnabled());
+		LOG_DEBUG("Set IsEnabled param.");
 	}
 
 	DirectX::XMVECTOR xmPos = m_vecPosition.DXAsVector();
