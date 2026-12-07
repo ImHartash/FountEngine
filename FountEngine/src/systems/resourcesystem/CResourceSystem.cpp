@@ -47,17 +47,33 @@ void CResourceSystem::Unload(const CResourceHandle& hResource) {
 	Slot.nReferenceCount -= 1;
 
 	if (Slot.nReferenceCount <= 0) {
-		Slot.nReferenceCount = 0;
-		Slot.pResource.reset();
-		Slot.strResourcePath.clear();
-		Slot.bUsed = false;
+		std::string strResourcePath = Slot.strResourcePath;
+		auto pResource = std::move(Slot.pResource);
 
-		m_mapPathToHandle.erase(Slot.strResourcePath);
+		Slot.nReferenceCount = 0;
+		Slot.bUsed = false;
+		Slot.strResourcePath.clear();
+
+		m_mapPathToHandle.erase(strResourcePath);
 		m_vecFreeSlots.push_back(hResource.GetIndex());
+
+		pResource.reset();
 	}
 }
 
 void CResourceSystem::UnloadAll() {
+	for (int nSlotIndex = 0; nSlotIndex < m_vecResourceCache.size(); nSlotIndex++) {
+		ResourceSlot_t& Slot = m_vecResourceCache[nSlotIndex];
+		if (!Slot.bUsed) continue;
+
+		auto pResource = std::move(Slot.pResource);
+		Slot.strResourcePath.clear();
+		Slot.nReferenceCount = 0;
+		Slot.bUsed = false;
+
+		pResource.reset();
+	}
+
 	m_vecResourceCache.clear();
 	m_vecFreeSlots.clear();
 	m_mapPathToHandle.clear();

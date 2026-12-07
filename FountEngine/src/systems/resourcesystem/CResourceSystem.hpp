@@ -20,7 +20,7 @@ struct ResourceSlot_t {
 class CResourceSystem {
 public:
 	CResourceSystem() = default;
-	~CResourceSystem() = default;
+	~CResourceSystem() { UnloadAll(); };
 
 	template<typename T = IResource>
 	T* GetResourceByName(const std::string& strResourceName);
